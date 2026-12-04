@@ -50,6 +50,8 @@ export interface ActivityStore {
   setSummaryMessageId(summaryType: string, period: string, messageId: string): Promise<void>;
   /** Insert the achievement unless (achievement_id, period) exists; null when it exists. */
   recordAchievement(achievement: NewAchievement): Promise<Achievement | null>;
+  /** Every recorded achievement, oldest first. */
+  listAchievements(): Promise<Achievement[]>;
   /** Events whose occurred_on falls within [fromDate, toDate] (YYYY-MM-DD). */
   eventsInRange(fromDate: string, toDate: string): Promise<ActivityEvent[]>;
   countEvents(): Promise<number>;
@@ -202,6 +204,17 @@ export function createSupabaseStore(): ActivityStore {
       if (!error) return data as Achievement;
       if (error.code === UNIQUE_VIOLATION) return null;
       return fail("record achievement", error);
+    },
+
+    async listAchievements() {
+      return selectAllPages<Achievement>("list achievements", (range) =>
+        supabase
+          .from("achievements")
+          .select("*")
+          .order("earned_at", { ascending: true })
+          .order("id", { ascending: true })
+          .range(range.from, range.to),
+      );
     },
 
     async eventsInRange(fromDate, toDate) {
