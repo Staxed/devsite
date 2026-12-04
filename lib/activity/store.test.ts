@@ -62,6 +62,22 @@ describe("supabase store claims", () => {
     const rows = await store.eventsInRange("2026-01-01", "2026-03-10");
     expect(rows).toHaveLength(1001);
   });
+
+  it("lists achievements from the achievements table ordered by earned_at, paging past 1000 rows", async () => {
+    calls = [];
+    const rowPages = [Array.from({ length: 1000 }, (_, i) => ({ id: i })), [{ id: 1000 }]];
+    result = { get data() { return rowPages.shift(); } } as typeof result;
+    const rows = await createSupabaseStore().listAchievements();
+    expect(rows).toHaveLength(1001);
+    expect(calls).toContainEqual(["order", "earned_at", { ascending: true }]);
+    expect(calls).toContainEqual(["range", 0, 999]);
+    expect(calls).toContainEqual(["range", 1000, 1999]);
+  });
+
+  it("throws naming list achievements when the query fails", async () => {
+    result = { error: { code: "XX", message: "boom" } };
+    await expect(createSupabaseStore().listAchievements()).rejects.toThrow(/list achievements.*boom|boom/);
+  });
 });
 
 describe("supabase store discord/line methods", () => {
