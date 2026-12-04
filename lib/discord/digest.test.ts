@@ -192,11 +192,12 @@ describe("postHourlyDigest", () => {
     const longCommit = () => event("Staxed/site", { title: "x".repeat(101) });
     const achievementMessages = () => discordMessages.filter((m) => JSON.stringify(m).includes("Achievement Unlocked"));
 
-    it("posts after the digest", async () => {
-      await postHourlyDigest(await setup([longCommit()]), "chan", NOW);
+    it("records the achievement but sends no Achievement Unlocked message", async () => {
+      const store = await setup([longCommit()]);
+      await postHourlyDigest(store, "chan", NOW);
       expect(discordMessages[0].embeds[0].title).toBe(TITLE);
-      expect(achievementMessages().length).toBeGreaterThan(0);
-      expect(discordMessages.indexOf(achievementMessages()[0])).toBeGreaterThan(0);
+      expect(store.achievements.length).toBeGreaterThan(0);
+      expect(achievementMessages()).toEqual([]);
     });
 
     it("does not post when the send fails", async () => {

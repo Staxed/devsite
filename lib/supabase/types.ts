@@ -130,7 +130,7 @@ export interface DiscordPost {
 
 export interface SummaryPost {
   id: number;
-  summary_type: "daily" | "weekly" | "monthly";
+  summary_type: "daily" | "weekly" | "monthly" | "weekly_achievements";
   period: string;
   channel_id: string;
   message_id: string | null;
