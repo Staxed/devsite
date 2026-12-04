@@ -101,6 +101,10 @@ export function createMemoryStore(): ActivityStore & {
       return row;
     },
 
+    async listAchievements() {
+      return achievements.map((a) => ({ ...a })).sort((a, b) => a.earned_at.localeCompare(b.earned_at));
+    },
+
     async eventsInRange(fromDate, toDate) {
       return events.filter((e) => e.occurred_on >= fromDate && e.occurred_on <= toDate).map((e) => ({ ...e }));
     },

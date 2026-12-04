@@ -3,7 +3,7 @@ import type { ActivityEvent } from "@/lib/supabase/types";
 import { checkAchievements } from "@/lib/achievements/engine";
 import { getSettings } from "@/lib/settings";
 import { sendEmbeds, type DiscordEmbed } from "./client";
-import { buildAchievementEmbed, EMBED_COLORS } from "./embeds";
+import { EMBED_COLORS } from "./embeds";
 
 const HOUR_MS = 3_600_000;
 const DIGEST_WINDOW_MS = 24 * HOUR_MS;
@@ -91,10 +91,11 @@ function digestTitle(hourStart: Date, timezone: string): string {
 
 /**
  * Claim every unhandled event from before the current clock hour, post one embed with a line per
- * included repo that had counted activity (busiest first), then post new achievements.
+ * included repo that had counted activity (busiest first), then record new achievements
+ * (they are announced in the weekly summary, not here).
  *
  * Events older than 24 hours are claimed without posting. If the send fails the claim is
- * released so the next digest posts the events, and achievements are skipped.
+ * released so the next digest posts the events, and achievements are not recorded.
  * Returns how many repo lines were posted.
  */
 export async function postHourlyDigest(store: ActivityStore, channelId: string, now: Date): Promise<number> {
@@ -143,9 +144,7 @@ export async function postHourlyDigest(store: ActivityStore, channelId: string, 
     });
   }
 
-  const achievements = await checkAchievements(store, claimed);
-  if (achievements.length > 0) {
-    await sendEmbeds(channelId, await Promise.all(achievements.map(buildAchievementEmbed)));
-  }
+  // Recorded only after the digest send succeeded; the weekly summary announces them.
+  await checkAchievements(store, claimed);
   return byRepo.size;
 }
