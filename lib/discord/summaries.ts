@@ -2,6 +2,7 @@ import { getSettings } from "@/lib/settings";
 import { getPeriodStats, getCodingStreak } from "@/lib/streaks/engine";
 import { sendChannelMessage, type DiscordEmbed } from "./client";
 import type { ActivityStore } from "@/lib/activity/store";
+import type { Achievement, SummaryPost } from "@/lib/supabase/types";
 import { EMBED_COLORS, KIND_EMOJI } from "./embeds";
 import { getRandomQuote } from "@/lib/quotes";
 
@@ -11,6 +12,7 @@ import {
   getPreviousWeekStartFromTimezone,
   getPreviousWeekEndFromTimezone,
   getPreviousMonthRangeFromTimezone,
+  toDateInTimezone,
 } from "@/lib/dates";
 
 function dailyBadge(total: number): string {
@@ -120,14 +122,50 @@ export async function buildMonthlySummaryEmbed(store: ActivityStore): Promise<{ 
   return { embed, total };
 }
 
+/** The weekly achievements embed, or null when none were earned in the previous week. */
+export async function buildWeeklyAchievementsEmbed(
+  store: ActivityStore
+): Promise<{ embed: DiscordEmbed; total: number } | null> {
+  const { timezone } = await getSettings();
+  const start = getPreviousWeekStartFromTimezone(timezone);
+  const end = getPreviousWeekEndFromTimezone(timezone);
+  const all = await store.listAchievements();
+  const week = all.filter((a) => {
+    const day = toDateInTimezone(a.earned_at, timezone);
+    return day >= start && day <= end;
+  });
+  if (week.length === 0) return null;
+
+  const grouped = new Map<string, { achievement: Achievement; count: number }>();
+  for (const a of week) {
+    const entry = grouped.get(a.achievement_id);
+    if (entry) entry.count++;
+    else grouped.set(a.achievement_id, { achievement: a, count: 1 });
+  }
+  const lines = [...grouped.values()].map(({ achievement: a, count }) => {
+    const times = count > 1 ? ` ×${count}` : "";
+    return `${a.emoji || "\u{1F3C6}"} **${a.name}**${times} — ${a.description || ""}`;
+  });
+
+  const embed: DiscordEmbed = {
+    title: `\u{1F3C6} Weekly Achievements — ${start} to ${end}`,
+    description: lines.join("\n"),
+    color: EMBED_COLORS.ACHIEVEMENT,
+    footer: { text: `${week.length} new this week · ${all.length} total` },
+  };
+  return { embed, total: week.length };
+}
+
+type SummaryType = SummaryPost["summary_type"];
+
 /**
  * Determine which summaries to send and return them.
  */
 export async function getSummariesToSend(store: ActivityStore): Promise<
-  { type: "daily" | "weekly" | "monthly"; embed: DiscordEmbed; total: number; period: string }[]
+  { type: SummaryType; embed: DiscordEmbed; total: number; period: string }[]
 > {
   const { timezone } = await getSettings();
-  const summaries: { type: "daily" | "weekly" | "monthly"; embed: DiscordEmbed; total: number; period: string }[] = [];
+  const summaries: { type: SummaryType; embed: DiscordEmbed; total: number; period: string }[] = [];
   const d = new Date();
   const tz = new Date(d.toLocaleString("en-US", { timeZone: timezone }));
   const dayOfWeek = tz.getDay(); // 0 = Sunday
@@ -142,6 +180,8 @@ export async function getSummariesToSend(store: ActivityStore): Promise<
     const weekly = await buildWeeklySummaryEmbed(store);
     const weekStart = getPreviousWeekStartFromTimezone(timezone);
     summaries.push({ type: "weekly", ...weekly, period: weekStart });
+    const achievements = await buildWeeklyAchievementsEmbed(store);
+    if (achievements) summaries.push({ type: "weekly_achievements", ...achievements, period: weekStart });
   }
 
   // Monthly on the 1st

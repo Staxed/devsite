@@ -1,5 +1,4 @@
 import type { DiscordEmbed } from "./client";
-import type { Achievement } from "@/lib/supabase/types";
 import { getSettings } from "@/lib/settings";
 
 export const EMBED_COLORS = {
@@ -86,16 +85,5 @@ export async function buildStreakEmbed(
       { name: "Yearly Streak", value: `**${streaks.yearly}** year${streaks.yearly !== 1 ? "s" : ""}`, inline: true },
       { name: "Longest Daily", value: `**${longest}** day${longest !== 1 ? "s" : ""}`, inline: true },
     ],
-  };
-}
-
-export async function buildAchievementEmbed(achievement: Achievement): Promise<DiscordEmbed> {
-  const { github_username } = await getSettings();
-  return {
-    title: `\u{1F389} Achievement Unlocked!`,
-    description: `${achievement.emoji || "\u{1F3C6}"} **${achievement.name}**\n${achievement.description || ""}`,
-    color: EMBED_COLORS.ACHIEVEMENT,
-    thumbnail: { url: githubAvatar(github_username) },
-    footer: { text: `Earned ${new Date(achievement.earned_at).toLocaleDateString()}` },
   };
 }
