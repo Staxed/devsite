@@ -5,6 +5,9 @@ export type NewEvent = Omit<ActivityEvent, "id" | "created_at">;
 
 export type NewAchievement = Omit<Achievement, "id" | "created_at">;
 
+/** The event fields achievements are evaluated from; eventsInRange downloads only these. */
+export type RangeEvent = Pick<ActivityEvent, "kind" | "occurred_at" | "occurred_on" | "title">;
+
 export interface SummaryClaim {
   summary_type: string;
   period: string;
@@ -52,8 +55,12 @@ export interface ActivityStore {
   recordAchievement(achievement: NewAchievement): Promise<Achievement | null>;
   /** Every recorded achievement, oldest first. */
   listAchievements(): Promise<Achievement[]>;
-  /** Events whose occurred_on falls within [fromDate, toDate] (YYYY-MM-DD). */
-  eventsInRange(fromDate: string, toDate: string): Promise<ActivityEvent[]>;
+  /** Events whose occurred_on falls within [fromDate, toDate] (YYYY-MM-DD), oldest first. */
+  eventsInRange(fromDate: string, toDate: string): Promise<RangeEvent[]>;
+  /** The distinct days (YYYY-MM-DD, oldest first) with an event in [fromDate, toDate]; only events of `kind` when given. */
+  activeDays(fromDate: string, toDate: string, kind?: string): Promise<string[]>;
+  /** The sum of value per kind for events whose occurred_on falls within [fromDate, toDate]. */
+  kindTotals(fromDate: string, toDate: string): Promise<Record<string, number>>;
   countEvents(): Promise<number>;
   /** Log one Discord post in discord_posts. */
   recordDiscordPost(post: DiscordPostRecord): Promise<void>;
@@ -218,16 +225,33 @@ export function createSupabaseStore(): ActivityStore {
     },
 
     async eventsInRange(fromDate, toDate) {
-      return selectAllPages<ActivityEvent>("read events", (range) =>
+      return selectAllPages<RangeEvent>("read events", (range) =>
         supabase
           .from("activity_events")
-          .select("*")
+          .select("kind, occurred_at, occurred_on, title")
           .gte("occurred_on", fromDate)
           .lte("occurred_on", toDate)
           .order("occurred_at", { ascending: true })
           .order("id", { ascending: true })
           .range(range.from, range.to),
       );
+    },
+
+    // The database aggregates these (migration 017), so no event rows are downloaded.
+    async activeDays(fromDate, toDate, kind) {
+      const { data, error } = await supabase.rpc("activity_days", {
+        from_date: fromDate,
+        to_date: toDate,
+        event_kind: kind ?? null,
+      });
+      if (error) fail("read active days", error);
+      return data as string[];
+    },
+
+    async kindTotals(fromDate, toDate) {
+      const { data, error } = await supabase.rpc("activity_kind_totals", { from_date: fromDate, to_date: toDate });
+      if (error) fail("read kind totals", error);
+      return data as Record<string, number>;
     },
 
     async countEvents() {

@@ -1,4 +1,4 @@
-import type { ActivityStore } from "@/lib/activity/store";
+import type { ActivityStore, RangeEvent } from "@/lib/activity/store";
 import { getSettings } from "@/lib/settings";
 import {
   getCodingStreak,
@@ -9,7 +9,7 @@ import {
   monthlyStreakAsOf,
 } from "@/lib/streaks/engine";
 import { ACHIEVEMENT_DEFINITIONS, type AchievementContext } from "./definitions";
-import type { Achievement, ActivityEvent } from "@/lib/supabase/types";
+import type { Achievement } from "@/lib/supabase/types";
 import {
   todayInTimezone,
   getWeekStartFromTimezone,
@@ -54,7 +54,7 @@ function localHourAndDay(occurredAt: string, timezone: string): { hour: number; 
 
 /** The fields of the context that come from the day's events alone. */
 function dayFields(
-  todayEvents: ActivityEvent[],
+  todayEvents: RangeEvent[],
   newEvents: { occurred_at: string }[],
   timezone: string
 ): Pick<AchievementContext, "newEventHours" | "newEventDays" | "longestCommitMessage"> {
@@ -116,7 +116,7 @@ async function buildLiveContext(
  * derived only from `events` (sorted by occurred_at). Later events are ignored.
  */
 function buildContextFromEvents(
-  events: ActivityEvent[],
+  events: RangeEvent[],
   day: string,
   timezone: string
 ): { context: AchievementContext; periods: EvaluationPeriods } {
