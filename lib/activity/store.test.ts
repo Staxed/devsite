@@ -16,7 +16,15 @@ vi.mock("@/lib/supabase/server", () => {
               return builder();
             },
     });
-  return { createAdminClient: () => ({ from: () => builder() }) };
+  return {
+    createAdminClient: () => ({
+      from: () => builder(),
+      rpc: (...args: unknown[]) => {
+        calls.push(["rpc", ...args]);
+        return builder();
+      },
+    }),
+  };
 });
 
 import { createSupabaseStore } from "./store";
@@ -61,6 +69,38 @@ describe("supabase store claims", () => {
     result = { get data() { return pages.shift(); } } as typeof result;
     const rows = await store.eventsInRange("2026-01-01", "2026-03-10");
     expect(rows).toHaveLength(1001);
+  });
+
+  it("reads only the fields achievements use from eventsInRange", async () => {
+    calls = [];
+    result = { data: [] };
+    await createSupabaseStore().eventsInRange("2026-01-01", "2026-03-10");
+    expect(calls).toContainEqual(["select", "kind, occurred_at, occurred_on, title"]);
+  });
+
+  it("reads active days from the activity_days function, passing the kind or null", async () => {
+    calls = [];
+    result = { data: ["2026-03-09", "2026-03-10"] };
+    const store = createSupabaseStore();
+    expect(await store.activeDays("2026-03-01", "2026-03-10", "commit_pushed")).toEqual(["2026-03-09", "2026-03-10"]);
+    await store.activeDays("2026-03-01", "2026-03-10");
+    expect(calls).toEqual([
+      ["rpc", "activity_days", { from_date: "2026-03-01", to_date: "2026-03-10", event_kind: "commit_pushed" }],
+      ["rpc", "activity_days", { from_date: "2026-03-01", to_date: "2026-03-10", event_kind: null }],
+    ]);
+  });
+
+  it("reads per-kind totals from the activity_kind_totals function", async () => {
+    calls = [];
+    result = { data: { commit_pushed: 4, pr_opened: 1 } };
+    expect(await createSupabaseStore().kindTotals("2026-03-01", "2026-03-10")).toEqual({ commit_pushed: 4, pr_opened: 1 });
+    expect(calls).toEqual([["rpc", "activity_kind_totals", { from_date: "2026-03-01", to_date: "2026-03-10" }]]);
+  });
+
+  it("throws when an aggregate function fails", async () => {
+    result = { error: { code: "PGRST202", message: "function not found" } };
+    await expect(createSupabaseStore().activeDays("2026-03-01", "2026-03-10")).rejects.toThrow(/read active days.*function not found/);
+    await expect(createSupabaseStore().kindTotals("2026-03-01", "2026-03-10")).rejects.toThrow(/read kind totals.*function not found/);
   });
 
   it("lists achievements from the achievements table ordered by earned_at, paging past 1000 rows", async () => {

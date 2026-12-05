@@ -6,6 +6,10 @@ import type { ActivityEvent, Habit, Goal } from "@/lib/supabase/types";
 
 type DatedEvent = Pick<ActivityEvent, "kind" | "occurred_on">;
 
+// The bounds of an all-time range
+const FIRST_DAY = "1970-01-01";
+const LAST_DAY = "9999-12-31";
+
 /** Consecutive days with a commit_pushed event ending at `today` or the day before it; later events are ignored. */
 export function codingStreakAsOf(events: DatedEvent[], today: string): number {
   const uniqueDates = [
@@ -34,7 +38,8 @@ export function codingStreakAsOf(events: DatedEvent[], today: string): number {
 export async function getCodingStreak(store: ActivityStore = createSupabaseStore()): Promise<number> {
   const { timezone } = await getSettings();
   const today = todayInTimezone(timezone);
-  return codingStreakAsOf(await store.eventsInRange(subtractDays(today, 365), today), today);
+  const commitDays = await store.activeDays(subtractDays(today, 365), today, "commit_pushed");
+  return codingStreakAsOf(commitDays.map((day) => ({ kind: "commit_pushed", occurred_on: day })), today);
 }
 
 /**
@@ -157,30 +162,14 @@ export async function getPeriodStats(
   endDate: string,
   store: ActivityStore = createSupabaseStore()
 ): Promise<Record<string, number>> {
-  const data = await store.eventsInRange(startDate, endDate);
-
-  const stats: Record<string, number> = {};
-  for (const event of data) {
-    stats[event.kind] = (stats[event.kind] || 0) + (Number(event.value) || 0);
-  }
-  return stats;
+  return store.kindTotals(startDate, endDate);
 }
 
 /**
  * Get the longest coding streak all-time (consecutive days with commits).
  */
-export async function getLongestStreak(): Promise<number> {
-  const supabase = createAdminClient();
-
-  const { data, error } = await supabase
-    .from("activity_events")
-    .select("occurred_on")
-    .eq("kind", "commit_pushed")
-    .order("occurred_on", { ascending: true });
-
-  if (error || !data) return 0;
-
-  const uniqueDates = [...new Set(data.map((e) => e.occurred_on))].sort();
+export async function getLongestStreak(store: ActivityStore = createSupabaseStore()): Promise<number> {
+  const uniqueDates = await store.activeDays(FIRST_DAY, LAST_DAY, "commit_pushed");
   if (uniqueDates.length === 0) return 0;
 
   let longest = 1;
@@ -252,7 +241,8 @@ export function monthlyStreakAsOf(events: Pick<ActivityEvent, "occurred_on">[], 
 export async function getWeeklyStreak(store: ActivityStore = createSupabaseStore()): Promise<number> {
   const { timezone } = await getSettings();
   const today = todayInTimezone(timezone);
-  return weeklyStreakAsOf(await store.eventsInRange(subtractDays(today, 1095), today), today);
+  const days = await store.activeDays(subtractDays(today, 1095), today);
+  return weeklyStreakAsOf(days.map((day) => ({ occurred_on: day })), today);
 }
 
 /**
@@ -262,28 +252,21 @@ export async function getWeeklyStreak(store: ActivityStore = createSupabaseStore
 export async function getMonthlyStreak(store: ActivityStore = createSupabaseStore()): Promise<number> {
   const { timezone } = await getSettings();
   const today = todayInTimezone(timezone);
-  return monthlyStreakAsOf(await store.eventsInRange(subtractDays(today, 1825), today), today);
+  const days = await store.activeDays(subtractDays(today, 1825), today);
+  return monthlyStreakAsOf(days.map((day) => ({ occurred_on: day })), today);
 }
 
 /**
  * Count consecutive years with at least 1 event,
  * ending at the current or previous year.
  */
-export async function getYearlyStreak(): Promise<number> {
+export async function getYearlyStreak(store: ActivityStore = createSupabaseStore()): Promise<number> {
   const { timezone } = await getSettings();
-  const supabase = createAdminClient();
   const today = todayInTimezone(timezone);
 
-  const { data, error } = await supabase
-    .from("activity_events")
-    .select("occurred_on")
-    .lte("occurred_on", today);
-
-  if (error || !data || data.length === 0) return 0;
-
   const years = new Set<string>();
-  for (const e of data) {
-    years.add(e.occurred_on.slice(0, 4));
+  for (const day of await store.activeDays(FIRST_DAY, today)) {
+    years.add(day.slice(0, 4));
   }
 
   const sortedYears = [...years].sort((a, b) => b.localeCompare(a));
