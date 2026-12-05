@@ -82,7 +82,7 @@ export async function buildWeeklySummaryEmbed(store: ActivityStore): Promise<{ e
   const total = Object.values(stats).reduce((a, b) => a + b, 0);
   const quote = await getRandomQuote();
 
-  const activeDays = new Set((await store.eventsInRange(start, end)).map((e) => e.occurred_on)).size;
+  const activeDays = (await store.activeDays(start, end)).length;
 
   const footerParts = [weeklyBadge(total)];
   if (quote) footerParts.push(quote);

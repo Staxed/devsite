@@ -106,7 +106,26 @@ export function createMemoryStore(): ActivityStore & {
     },
 
     async eventsInRange(fromDate, toDate) {
-      return events.filter((e) => e.occurred_on >= fromDate && e.occurred_on <= toDate).map((e) => ({ ...e }));
+      return events
+        .filter((e) => e.occurred_on >= fromDate && e.occurred_on <= toDate)
+        .sort((a, b) => a.occurred_at.localeCompare(b.occurred_at) || a.id - b.id)
+        .map(({ kind, occurred_at, occurred_on, title }) => ({ kind, occurred_at, occurred_on, title }));
+    },
+
+    async activeDays(fromDate, toDate, kind) {
+      const days = events
+        .filter((e) => e.occurred_on >= fromDate && e.occurred_on <= toDate && (kind === undefined || e.kind === kind))
+        .map((e) => e.occurred_on);
+      return [...new Set(days)].sort();
+    },
+
+    async kindTotals(fromDate, toDate) {
+      const totals: Record<string, number> = {};
+      for (const e of events) {
+        if (e.occurred_on < fromDate || e.occurred_on > toDate) continue;
+        totals[e.kind] = (totals[e.kind] || 0) + (Number(e.value) || 0);
+      }
+      return totals;
     },
 
     async countEvents() {
